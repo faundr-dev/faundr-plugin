@@ -246,12 +246,29 @@ export function iconLibRules(c, code) {
 const decimal = (n) => n.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // Texto × fundo de um mesmo tema: cada cor com o valor daquele tema (rgb), nunca o texto de um tema sobre o fundo do outro.
+const TEXT_USE = /texto|t[íi]tulo|r[óo]tulo|[íi]cone|label|text/i
+const BG_USE = /fundo|background|superf[ií]cie|surface/i
+
+// Cor de texto feita para um fundo só: on-primary e primary-foreground vão sobre primary; "sobre brand-dark" no uso.
+// Comparar com todos os fundos acusava pares que nunca aparecem juntos (alarme falso em 5 projetos).
+function pairedBackground(tx, byName) {
+  const name = tx.name.toLowerCase()
+  const fromName = name.match(/^on[-_ ](.+)$/)?.[1] ?? name.match(/^(.+?)[-_ ](?:foreground|fg)$/)?.[1]
+  if (fromName && byName.has(fromName)) return byName.get(fromName)
+  for (const m of (tx.usage ?? '').toLowerCase().matchAll(/\b(?:sobre|on|over)\s+(?:o |a |the )?(?:fundo |painel |bot[ãa]o |background )?[`"']?([\w-]+)/g))
+    if (byName.has(m[1]) && m[1] !== name) return byName.get(m[1])
+  return null
+}
+
 function contrastPairs(c, designMdPath, colors, themeLabel) {
-  const isBg = (t) => /fundo|background|superf[ií]cie/i.test(t.usage ?? '')
-  const isText = (t) => !isBg(t) && /texto|t[íi]tulo|r[óo]tulo|[íi]cone|label|text/i.test(t.usage ?? '')
+  // Fundo é a cor cujo uso fala de fundo e não de texto ("texto secundário sobre o fundo" é texto, não fundo).
+  const isBg = (t) => BG_USE.test(t.name) || (BG_USE.test(t.usage ?? '') && !TEXT_USE.test(t.usage ?? ''))
+  const isText = (t) => !isBg(t) && TEXT_USE.test(t.usage ?? '')
   const bgs = colors.filter(isBg)
+  const byName = new Map(colors.map((tk) => [tk.name.toLowerCase(), tk]))
   for (const tx of colors.filter(isText)) {
-    const fails = bgs
+    const paired = pairedBackground(tx, byName)
+    const fails = (paired ? [paired] : bgs)
       .map((b) => ({ b, ratio: contrast(tx.rgb, b.rgb) }))
       .filter((x) => x.ratio < 4.5)
       .sort((a, b) => a.ratio - b.ratio)

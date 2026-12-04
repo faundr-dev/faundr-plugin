@@ -57,12 +57,21 @@ function isDangerous(ruleId, secret) {
 
 let compiled = null
 function rules() {
-  compiled ??= SECRET_RULES.map((r) => ({
-    ...r,
-    re: new RegExp(r.regex, `${r.flags}g`),
-    pathRe: r.path ? new RegExp(r.path.source, r.path.flags) : null,
-    stopRe: (r.stop ?? []).map((s) => new RegExp(s.source, s.flags)),
-  }))
+  // Uma regra que este Node não entende fica de fora; antes, uma só derrubava o hook inteiro a cada chamada.
+  compiled ??= SECRET_RULES.flatMap((r) => {
+    try {
+      return [
+        {
+          ...r,
+          re: new RegExp(r.regex, `${r.flags}g`),
+          pathRe: r.path ? new RegExp(r.path.source, r.path.flags) : null,
+          stopRe: (r.stop ?? []).map((s) => new RegExp(s.source, s.flags)),
+        },
+      ]
+    } catch {
+      return []
+    }
+  })
   return compiled
 }
 

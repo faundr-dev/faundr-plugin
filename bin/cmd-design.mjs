@@ -6,7 +6,7 @@ import path from 'node:path'
 import { findDesignMd, isUiFile, lintProject, uiFiles } from './design.mjs'
 import { buildShowcase, detectRuntime, readShowcase, SHOWCASE_FILE, showcaseHashes, showcaseStatus } from './showcase.mjs'
 import { allScripts } from './parts.mjs'
-import { AGENT, AGENT_SESSION_ID, CONFIG_DIR, firstOf, flag, linkedProject, log, QUALITY_FLOOR, readState, textArg, writeState } from './cli-core.mjs'
+import { AGENT, AGENT_SESSION_ID, CONFIG_DIR, firstOf, flag, linkedProject, log, QUALITY_FLOOR, readState, textArg, writeState, postCli } from './cli-core.mjs'
 import { editedFile, sessionEditedFiles } from './hook-stop.mjs'
 import { contentLangNote } from './hook-events.mjs'
 import { appStyleFiles } from './design-tokens.mjs'
@@ -16,16 +16,7 @@ import { patternLines } from './patterns.mjs'
 // ---- Design ----------------------------------------------------------------------------------
 
 export async function designApi(body) {
-  const { projectId, config } = linkedProject()
-  const res = await fetch(`${config.apiUrl}/api/cli/design`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
-    body: JSON.stringify({ projectId, ...body }),
-    signal: AbortSignal.timeout(20_000),
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
-  return data
+  return postCli('design', body, 20_000)
 }
 
 export const KIND_LABEL = {

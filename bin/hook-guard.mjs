@@ -14,6 +14,7 @@ import { fileWarning, readTeam } from './team.mjs'
 import { toolEdits } from './agent.mjs'
 import { EDIT_HOOK_CHECKPOINT_MS, ensureSessionCheckpoint } from './checkpoints.mjs'
 import { CONFIG_DIR, findUp, fitContext, LINK_FILE, log, readState, readStdin, writeState } from './cli-core.mjs'
+import { phase, setTimingEvent } from './timing.mjs'
 import { editedFile } from './hook-stop.mjs'
 import { takeSecurityAlert } from './cmd-security.mjs'
 
@@ -115,6 +116,8 @@ function destructiveNote(content, rel) {
 }
 
 export async function guard() {
+  phase('load')
+  setTimingEvent('PreToolUse')
   const payload = JSON.parse(await readStdin())
   const linkFile = findUp(payload.cwd ?? process.cwd(), LINK_FILE)
   if (!linkFile) return
@@ -136,6 +139,7 @@ export async function guard() {
       log(`guard checkpoint: ${err?.message ?? err}`)
     }
   }
+  phase('checkpoint')
   const how = 'Put the value in the .env file (which does not go to git) and read it with process.env.VARIABLE_NAME; if it is only an example, use a clearly fake value (e.g. sk_live_xxx).'
   if (blocked.length) {
     const where = blocked.map((e) => `${e.rel} (${e.block.map((b) => `${b.name}: ${b.masked}`).join('; ')})`).join(', ')

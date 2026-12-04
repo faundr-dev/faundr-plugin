@@ -24,7 +24,7 @@ async function overviewApi(body) {
     signal: AbortSignal.timeout(20_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   return data
 }
 
@@ -208,7 +208,7 @@ export async function diagramSave(args) {
     signal: AbortSignal.timeout(20_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   if (!data.saved) {
     console.log(`The diagram has ${data.errors.length} problem(s). Fix only these points in ${file} and run it again:`)
     for (const e of data.errors) console.log(`  - ${e}`)
@@ -276,7 +276,7 @@ export async function architectureCheck(args) {
       signal: AbortSignal.timeout(20_000),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+    if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
     return data
   }
   const quiet = args.includes('--quiet')

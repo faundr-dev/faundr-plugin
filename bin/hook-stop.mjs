@@ -13,6 +13,7 @@ import { proofNeeded } from './loop.mjs'
 import { projectSize, takeSkillCosts } from './ai-cost.mjs'
 import { takeInbox } from './inbox.mjs'
 import { AGENT, CONFIG_DIR, currentFeature, currentFeatureRef, findUp, LINK_FILE, loadConfig, log, readJson, readState, readStdin, writeState } from './cli-core.mjs'
+import { phase, setTimingEvent } from './timing.mjs'
 import { takeOffBoard } from './workflow-run.mjs'
 import { hintsSeen, matchOpenTasks, rememberHints, sessionWorkText } from './task-match.mjs'
 import { blockStop, eventTriggers } from './hook-events.mjs'
@@ -145,6 +146,8 @@ function hasChecks(root) {
 const GATE_BUDGET_MS = 8_000
 
 export async function gate() {
+  phase('load')
+  setTimingEvent('Stop')
   const payload = JSON.parse(await readStdin())
   if (payload.stop_hook_active) return // já estamos continuando por causa de um Stop: não repetir
   const sid = payload.session_id
@@ -166,6 +169,7 @@ export async function gate() {
     edited ? stopFetches(root, sid, projectId, token, apiUrl, budget) : null,
     lookAround ? otherTasks(root, sid, { projectId, token, apiUrl }, budget) : null,
   ])
+  phase('net')
   // Daqui em diante, sem rede: o que é consumido (caixa de entrada, eventos, skills que rodaram) sai nesta resposta.
   const s = edited ? stopSignals(root, sid, remote) : null
   const { inboxStep, eventSteps } = earlyStopSteps(root, sid, tasks, others)

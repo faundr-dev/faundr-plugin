@@ -471,6 +471,14 @@ test('banco: função security definer aberta sem conferir quem chama', async ()
   assert.deepEqual(await db(fn(OPEN), 'drop function public.wipe_notes(uuid);'), [])
   // Tabela citada com "member" no nome não conta como conferência.
   assert.deepEqual(await db(fn('insert into public.team_members (user_id) values (target)')), ['definer-open-without-caller-check high'])
+
+  // Função de permissão chamada só "can" (private.can(…)), e a que passa a conferência para outra que confere
+  // (alarmes falsos de 2 organizações em 26 achados).
+  assert.deepEqual(await db(fn('delete from public.notes where user_id = target and private.can(target, \'notes.delete\')')), [])
+  const delegate = `create function public.check_and_wipe(target uuid) returns void language plpgsql security definer set search_path = '' as $$ begin if (select auth.uid()) is null then raise exception 'x'; end if; delete from public.notes where user_id = target; end $$;`
+  assert.deepEqual(await db(`${fn('select public.check_and_wipe(target)')}${delegate}`), [])
+  // Chamar uma função que não confere não salva.
+  assert.deepEqual(await db(`${fn('select public.plain_wipe(target)')}create function public.plain_wipe(target uuid) returns void language sql as $$ ${OPEN} $$;`), ['definer-open-without-caller-check high'])
 })
 
 // ---- F. regras por linguagem: a chamada inteira e o espaço que furava a exceção ---------------------

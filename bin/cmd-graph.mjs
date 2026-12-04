@@ -11,6 +11,7 @@ import { graphFooter } from './usage.mjs'
 import { globalRules, globalRulesNote, readMemoryIndex } from './rules.mjs'
 import { t } from './i18n.mjs'
 import { CONFIG_DIR, FAUNDR_FILE, findUp, flag, GRAPH_GUIDANCE, GRAPH_LOCK_MS, LINK_FILE, loadConfig, log, projectRoot, readJson, readStdin } from './cli-core.mjs'
+import { phase, setTimingEvent } from './timing.mjs'
 import { lockFile, markGraphDirty } from './hook-events.mjs'
 import { recordFailure } from './failures.mjs'
 
@@ -73,6 +74,8 @@ export async function mapCommand(args) {
 
 // Subagentes não recebem o contexto do início da sessão: sem este gancho, eles buscavam só com grep e nunca no mapa.
 export async function subagentStart() {
+  phase('load')
+  setTimingEvent('SubagentStart')
   const payload = JSON.parse(await readStdin())
   const linkFile = findUp(payload.cwd ?? process.cwd(), LINK_FILE)
   if (!linkFile) return

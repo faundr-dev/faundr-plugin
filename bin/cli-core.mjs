@@ -4,6 +4,7 @@
 // Não importa nenhum outro módulo da CLI: os outros importam daqui.
 
 import { spawn, spawnSync } from 'node:child_process'
+import { phase } from './timing.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -159,6 +160,7 @@ export function gitBranch(cwd) {
 export async function readStdin() {
   const chunks = []
   for await (const chunk of process.stdin) chunks.push(chunk)
+  phase('stdin')
   return Buffer.concat(chunks).toString('utf8')
 }
 
@@ -247,6 +249,29 @@ export function linkedProject() {
   const config = loadConfig()
   if (!config.token) throw new Error(t('No token. Sign in first (/faundr:login).', 'Sem token. Faça o login primeiro (/faundr:login).'))
   return { root: path.dirname(linkFile), projectId: readJson(linkFile)?.projectId, config }
+}
+
+/**
+ * POST numa rota /api/cli/… do projeto ligado. Servidor ocupado (429, 5xx) ganha uma segunda tentativa depois de um
+ * segundo e meio; o erro final leva o status em `code` (HTTP_503…), que chega às "Checagens que quebram".
+ */
+export async function postCli(route, body, timeoutMs) {
+  const { projectId, config } = linkedProject()
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${config.apiUrl}/api/cli/${route}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
+      body: JSON.stringify({ projectId, ...body }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok) return data
+    if (attempt === 0 && (res.status === 429 || res.status >= 500)) {
+      await new Promise((r) => setTimeout(r, 1500))
+      continue
+    }
+    throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
+  }
 }
 
 export const textArg = (args) => args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))).join(' ').trim()

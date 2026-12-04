@@ -14,7 +14,7 @@ const MAX = 50
 export const PLUGIN_VERSION = readJson(path.join(PLUGIN_DIR, 'package.json'))?.version ?? null
 
 /** `kind`: 'crash' (o erro escapou), 'stuck' (o hook não terminou e foi derrubado), 'slow' (passou do tempo). */
-export function recordFailure(command, kind, err = null, ms = null) {
+export function recordFailure(command, kind, err = null, ms = null, timing = null) {
   try {
     const projectId = readJson(findUp(process.cwd(), LINK_FILE) ?? '')?.projectId
     if (!projectId) return
@@ -26,6 +26,9 @@ export function recordFailure(command, kind, err = null, ms = null) {
       errorCode: /^[A-Z0-9_]{1,40}$/.test(err?.code ?? '') ? err.code : null,
       frames: pluginFrames(err?.stack),
       ms: ms == null ? null : Math.round(ms),
+      // Hook lento ou travado: qual evento e quanto levou cada parte (timing.mjs).
+      event: timing?.event ?? null,
+      phases: timing?.phases && Object.keys(timing.phases).length ? timing.phases : null,
       version: PLUGIN_VERSION,
       platform: process.platform,
       node: process.versions.node,

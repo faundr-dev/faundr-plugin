@@ -12,7 +12,7 @@ import { ruleScope } from './quality-common.mjs'
 import { changedFiles, changedLines, NOT_CODE_CHANGE, projectFileLines, recordedLines } from './quality-context.mjs'
 import { branchInfo } from './quality-git.mjs'
 import { isSafePattern } from './rules.mjs'
-import { AGENT, AGENT_SESSION_ID, firstOf, flag, linkedProject, log, readState, textArg, writeState } from './cli-core.mjs'
+import { AGENT, AGENT_SESSION_ID, firstOf, flag, linkedProject, log, readState, textArg, writeState, postCli } from './cli-core.mjs'
 import { editedFile, editedLineCount, sessionEditedFiles } from './hook-stop.mjs'
 import { contentLangNote } from './hook-events.mjs'
 import { editedSinceCheck, printGaps } from './cmd-security.mjs'
@@ -21,16 +21,7 @@ import { patternLines } from './patterns.mjs'
 // ---- Qualidade do código ------------------------------------------------------------------------
 
 async function qualityApi(body) {
-  const { projectId, config } = linkedProject()
-  const res = await fetch(`${config.apiUrl}/api/cli/quality`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
-    body: JSON.stringify({ projectId, ...body }),
-    signal: AbortSignal.timeout(30_000),
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
-  return data
+  return postCli('quality', body, 30_000)
 }
 
 /**

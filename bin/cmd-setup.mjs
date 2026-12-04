@@ -76,7 +76,7 @@ async function setupApi(body) {
     signal: AbortSignal.timeout(20_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   return data
 }
 

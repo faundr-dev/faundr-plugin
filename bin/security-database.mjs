@@ -530,9 +530,12 @@ function functionBody(s) {
 }
 
 // O corpo confere quem está chamando: auth.uid()/auth.role()/auth.jwt(), o usuário da sessão, ou uma função de
-// permissão ou de "quem sou eu" do próprio projeto (is_admin(…), has_role(…), org_role(…), my_email(…)).
+// permissão ou de "quem sou eu" do próprio projeto (is_admin(…), has_role(…), org_role(…), my_email(…), can(…)).
 const CALLER_CHECK =
-  /\bauth ?\. ?(?:uid|role|jwt|email) ?\(|current_setting ?\( ?'(?:request\.|role)|\b(?:current_user|session_user|current_role)\b|(?<![\w.])(?<!\b(?:into|from|join|update|table|only) )(?:\w+\.)?(?:(?:is|has|can|check|assert|require|ensure|verify|my|current|caller|auth|jwt)_\w+|\w*(?:role|member|admin|owner|permission|allowed|authoriz)\w*) ?\(/i
+  /\bauth ?\. ?(?:uid|role|jwt|email) ?\(|current_setting ?\( ?'(?:request\.|role)|\b(?:current_user|session_user|current_role)\b|(?<![\w.])(?<!\b(?:into|from|join|update|table|only) )(?:\w+\.)?(?:(?:is|has|can|check|assert|require|ensure|verify|my|current|caller|auth|jwt)_\w+|can|permitted|\w*(?:role|member|admin|owner|permission|allowed|authoriz)\w*) ?\(/i
+
+// Funções que o corpo chama (nome como fnKey guarda): passar a conferência para uma função que confere também vale.
+const calledFunctions = (body) => [...body.matchAll(/(?<![\w.])([a-z_]\w*(?:\.[a-z_]\w*)?) ?\(/gi)].map((m) => fnKey(m[1]))
 
 function openDefinerFinding(fn) {
   const who = fn.anon ? t('anyone, even without logging in', 'qualquer pessoa, mesmo sem login') : t('any logged-in user', 'qualquer usuário logado')
@@ -884,6 +887,7 @@ function databaseStatement(stmt, rel, tables, fns, state = newState()) {
       // Só o schema public é servido pela API (funções de outros schemas não são chamadas pelo navegador).
       exposed: !name.includes('.'),
       checksCaller: CALLER_CHECK.test(functionBody(s)),
+      calls: calledFunctions(functionBody(s)),
       anon: prev?.anon ?? state.defaults.anon,
       authenticated: prev?.authenticated ?? state.defaults.authenticated,
     })
@@ -913,6 +917,9 @@ function databaseStatement(stmt, rel, tables, fns, state = newState()) {
 // gatilho); a de "sem login" só quando a função ficou aberta para anon.
 function functionFindings(fns) {
   const out = []
+  // Quem chama uma função que confere quem chama também confere (até 3 passos: a -> b -> c).
+  for (let round = 0; round < 3; round++)
+    for (const fn of fns.values()) if (!fn.checksCaller && fn.calls.some((n) => n !== fn.name && fns.get(n)?.checksCaller)) fn.checksCaller = true
   for (const fn of fns.values()) {
     const callable = fn.trigger || fn.anon || fn.authenticated
     const guards = fn.guards.filter((g) => (g.kind === 'uid' ? !fn.trigger && fn.anon : callable))

@@ -21,7 +21,7 @@ async function stackApi(body) {
     signal: AbortSignal.timeout(20_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   return data
 }
 
@@ -82,7 +82,7 @@ async function reportApi(kind) {
     signal: AbortSignal.timeout(60_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   return data
 }
 
@@ -197,7 +197,7 @@ export async function handoffCommand(args) {
     signal: AbortSignal.timeout(15_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   if (agentSessionId) writeState(root, { lastHandoff: { session: agentSessionId, feature: featureId, at: new Date().toISOString() } })
   console.log('Handoff note saved. It shows under Activity → Where I left off and at the start of the next session.')
 }
@@ -211,6 +211,6 @@ export async function resumeCommand() {
     signal: AbortSignal.timeout(15_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   console.log(data.text)
 }

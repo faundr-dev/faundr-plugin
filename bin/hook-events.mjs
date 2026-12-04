@@ -19,13 +19,14 @@ import { recordEdit } from './loop.mjs'
 import { machineName } from './live.mjs'
 import { writeTeam } from './team.mjs'
 import { addSessionNotes, takeAcks, writeInbox } from './inbox.mjs'
-import { takeFailures } from './failures.mjs'
+import { PLUGIN_VERSION, takeFailures } from './failures.mjs'
 import { lang } from './i18n.mjs'
 import { contentLangLine, ensureContentLang, languageGuidance, validContentLang } from './content-lang.mjs'
 import { toolEdits } from './agent.mjs'
 import { codexLauncher, syncCodexRules } from './codex-rules.mjs'
 import { isCodexRollout, rolloutMeters } from './codex-transcript.mjs'
 import { AGENT, CONFIG_DIR, CONFIG_FILE, CONTEXT_EVENTS, CONTEXT_MAX, fitContext, currentFeature, DESIGN_GUIDANCE, EDIT_TOOLS, findUp, flag, gitBranch, gitHead, GRAPH_GUIDANCE, LINK_FILE, linkedProject, loadConfig, log, LOG_FILE, NO_DESIGN_GUIDANCE, pinSessionFeature, readJson, readState, readStdin, setCurrentFeature, spawnBackground, WORK_GUIDANCE, writeState } from './cli-core.mjs'
+import { phase, serverPhases, setTimingEvent } from './timing.mjs'
 import { editedFile, markSessionEdited } from './hook-stop.mjs'
 import { looksLikeProject, setupHint } from './setup-hint.mjs'
 import { captureErrors } from './cmd-dev-errors.mjs'
@@ -108,11 +109,13 @@ export function stopOutput(steps, agent) {
 }
 
 export async function hook(agent) {
+  phase('load')
   const startedAt = Date.now()
   // Os processos de segundo plano herdam o agente (no Codex eles não recebem CODEX_SESSION_ID).
   process.env.FAUNDR_AGENT = agent
   const payload = JSON.parse(await readStdin())
   const event = payload.hook_event_name
+  setTimingEvent(event)
   const cwd = payload.cwd ?? process.cwd()
 
   if (event === 'SessionStart') rotateLog()
@@ -165,7 +168,10 @@ export async function hook(agent) {
     usage,
     // Checagens do plugin que quebraram ou travaram desde o último evento (ver failures.mjs).
     failures: takeFailures(projectId),
+    // O início da sessão avisa quando há versão mais nova publicada (src/server/plugin-update.ts).
+    pluginVersion: PLUGIN_VERSION,
   }
+  phase('prep')
   const request = fetch(`${apiUrl}/api/hooks/event`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -174,9 +180,12 @@ export async function hook(agent) {
   })
   // As checagens em segundo plano nascem enquanto o servidor responde (abrir um processo leva ~1 s no Windows).
   if (background.length) spawnBackground(background, root)
+  phase('spawn')
   let res
   try {
     res = await request
+    phase('wait')
+    serverPhases(res)
   } catch (err) {
     // Rede ruim do lado da pessoa (passou do prazo ou nem conectou): o evento fica guardado e vai depois, em segundo
     // plano, com o horário de quando aconteceu. Ninguém espera por isso.
@@ -188,7 +197,9 @@ export async function hook(agent) {
   if (!res.ok) return log(`${event}: HTTP ${res.status} ${await res.text()}`)
 
   const answer = await res.json()
+  phase('read')
   await deliverAnswer(answer, event, root, payload.session_id, { apiUrl, token, projectId })
+  phase('deliver')
 }
 
 // O hook.log só cresce (todo hook e checagem escrevem nele): passou de 1 MB, vira hook.log.1 (o anterior sai).
@@ -402,7 +413,7 @@ async function setContentLangApi({ apiUrl, token, projectId }, value, timeout) {
     signal: AbortSignal.timeout(timeout),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   return data.contentLang ?? null
 }
 

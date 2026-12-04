@@ -20,7 +20,7 @@ export async function memoryApi(body) {
     signal: AbortSignal.timeout(15_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   if (body.action === 'board' && !data.features && data.allFeatures) data.features = data.allFeatures
   // Seguiu com o OK na funcionalidade de outra pessoa: o servidor mandou um recado ao dono.
   if (data.notified) console.log(`Faundr sent ${data.notified} a message saying what you changed (it reaches them at their next question). Tell the user.`)

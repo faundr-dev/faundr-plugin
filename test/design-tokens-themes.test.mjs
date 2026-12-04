@@ -157,6 +157,24 @@ test('contraste: texto e fundo do mesmo tema', () => {
   assert.deepEqual(hits.map((h) => h.ctx.text), ['dim (tema claro)'])
 })
 
+test('contraste: texto feito para um fundo só e texto que cita o fundo no uso', () => {
+  const low = (colors) => {
+    const c = makeCollector()
+    contrastRules(c, { designMdPath: 'design.md', tokens: { colors }, code: '', headText: '' })
+    return [...c.hits.values()].filter((h) => h.rule === 'acessibilidade/contraste-baixo').map((h) => h.ctx.text)
+  }
+  const page = { name: 'bg', value: '#f8f9fa', usage: 'Fundo da página' }
+  const primary = { name: 'primary', value: '#2f7d4f', usage: 'Botão principal' }
+  // Branco sobre o fundo claro daria 1:1; on-primary e primary-foreground só vão sobre primary (5,1:1).
+  assert.deepEqual(low([page, primary, { name: 'on-primary', value: '#ffffff', usage: 'Texto do botão' }]), [])
+  assert.deepEqual(low([page, primary, { name: 'primary-foreground', value: '#ffffff', usage: 'Texto do botão' }]), [])
+  assert.deepEqual(low([page, { name: 'brand-dark', value: '#0b2540', usage: 'Painel do login' }, { name: 'brand-pale', value: '#e6f0ff', usage: 'Texto sobre brand-dark' }]), [])
+  // "Texto secundário sobre o fundo" é texto: não vira fundo para comparar com o texto principal.
+  assert.deepEqual(low([page, { name: 'text', value: '#151515', usage: 'Texto principal' }, { name: 'dim', value: '#555555', usage: 'Texto secundário sobre o fundo' }]), [])
+  // Continua acusando o par que aparece de verdade.
+  assert.deepEqual(low([page, { name: 'faint', value: '#cccccc', usage: 'Texto de apoio' }]), ['faint'])
+})
+
 test('vitrine: impressão digital só muda com o CSS que a réplica usa', () => {
   const css = (btn, other) => `@theme { --color-ink: #151515; --color-other: ${other}; }
 @layer components {

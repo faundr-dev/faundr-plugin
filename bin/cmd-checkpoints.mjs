@@ -50,7 +50,7 @@ async function requestsApi(body) {
     signal: AbortSignal.timeout(15_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   return data
 }
 
@@ -143,7 +143,7 @@ export async function teamCommand() {
     signal: AbortSignal.timeout(15_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   writeTeam(root, data.team)
   console.log(`Online now:\n${teamLines(data.team, AGENT_SESSION_ID ?? null).join('\n')}`)
   // O time inteiro da organização (servidor antigo não manda): quem nunca fez commit aparece aqui também.
@@ -218,7 +218,7 @@ export async function checkpointsSync(args) {
     signal: AbortSignal.timeout(20_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   writeState(root, { checkpointsSynced: { newest: all[0].commit, tree: now } })
   if (!args.includes('--quiet')) console.log(`${data.saved ?? 0} checkpoints sent to the dashboard (Checkpoints).`)
 }

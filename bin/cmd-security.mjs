@@ -11,7 +11,7 @@ import { parseImports, supabaseAdvisors } from './security-import.mjs'
 import { branchInfo } from './quality-git.mjs'
 import { detectStack } from './stack.mjs'
 import { gapLines } from './language-support.mjs'
-import { AGENT, AGENT_SESSION_ID, CONFIG_DIR, firstOf, flag, linkedProject, log, readJson, readState, textArg, writeState } from './cli-core.mjs'
+import { AGENT, AGENT_SESSION_ID, CONFIG_DIR, firstOf, flag, linkedProject, log, readJson, readState, textArg, writeState, postCli } from './cli-core.mjs'
 import { editedFile, editedLineCount, sessionEditedFiles } from './hook-stop.mjs'
 import { contentLangNote } from './hook-events.mjs'
 import { patternLines } from './patterns.mjs'
@@ -22,17 +22,8 @@ import { patternLines } from './patterns.mjs'
 export const withoutSnippets = (findings) => findings.map(({ snippet: _snippet, ...f }) => f)
 
 export async function securityApi(body) {
-  const { projectId, config } = linkedProject()
   const sent = Array.isArray(body.findings) ? { ...body, findings: withoutSnippets(body.findings) } : body
-  const res = await fetch(`${config.apiUrl}/api/cli/security`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
-    body: JSON.stringify({ projectId, ...sent }),
-    signal: AbortSignal.timeout(30_000),
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
-  return data
+  return postCli('security', sent, 30_000)
 }
 
 // Skills conectadas: o resultado de uma skill de outra pessoa vira S-n, Q-n, T-n ou E-n, com "via /nome".
@@ -70,7 +61,7 @@ export async function skillReport(args) {
     signal: AbortSignal.timeout(30_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   const SECTION = { seguranca: 'Security', qualidade: 'Quality', testes: 'Tests', erros: 'Errors' }
   const lines = Object.entries(data.summary).map(([area, s]) => `${SECTION[area]}: ${s.added} new, ${s.open} open from this skill, ${s.fixed} fixed`)
   console.log(`Result of /${data.skill} recorded on the dashboard (via /${data.skill}).\n${lines.join('\n')}`)

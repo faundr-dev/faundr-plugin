@@ -127,6 +127,7 @@
 import { t } from './i18n.mjs'
 import { log } from './cli-core.mjs'
 import { recordFailure } from './failures.mjs'
+import { phase, timingInfo } from './timing.mjs'
 // Cada comando carrega só o próprio módulo: a barra de status e os hooks rodam a toda hora e não pagam o import
 // de todos os cmd-* (cada um puxa os seus).
 const lazy = (file, name) => async (...a) => (await import(file))[name](...a)
@@ -256,6 +257,8 @@ if (command === 'statusline') {
     log(`statusline: ${err?.message ?? err}`)
   }
 } else if (command === 'hook' || command === 'gate' || command === 'guard' || command === 'subagent-start') {
+  // Do começo do processo até aqui: abrir o Node e carregar o plugin (no Windows pesa).
+  phase('boot')
   const startedAt = Date.now()
   let offline = null
   try {
@@ -271,7 +274,7 @@ if (command === 'statusline') {
   const ms = Date.now() - startedAt
   // Lento por causa da rede (o painel não respondeu a tempo): o tipo do erro vai junto, para separar rede ruim de
   // lentidão do próprio plugin. O evento já ficou guardado para ir depois (ver pending.mjs).
-  if (ms > SLOW_HOOK_MS) recordFailure(command, 'slow', offline, ms)
+  if (ms > SLOW_HOOK_MS) recordFailure(command, 'slow', offline, ms, timingInfo())
   // Sair sozinho, sem process.exit: no Node 24 do Windows, process.exit depois de duas requisições
   // derruba o processo ("Assertion failed … UV_HANDLE_CLOSING", código 127). A trava abaixo não segura o processo.
   process.exitCode = 0
@@ -279,7 +282,7 @@ if (command === 'statusline') {
   // novo a mesma falha.
   setTimeout(
     () => {
-      if (!offline) recordFailure(command, 'stuck', null, Date.now() - startedAt)
+      if (!offline) recordFailure(command, 'stuck', null, Date.now() - startedAt, timingInfo())
       process.exit(0)
     },
     offline ? 300 : 3000,
@@ -318,7 +321,10 @@ async function cli() {
     else console.log(err.message)
     // Checagem em segundo plano que quebrou, ou um bug (TypeError…) em qualquer comando. Os erros de uso
     // ("faltou o --verified") são `Error` comum e não contam; sem rede também não.
-    if (!isNetworkError(err) && (quiet || err?.constructor !== Error || err?.code)) recordFailure(command, 'crash', err)
+    // Resposta 4xx do painel a um comando pedido (achado que não existe, campo faltando) é erro de uso, não quebra;
+    // 408, 413 e 429 são do servidor ou do tamanho do envio e contam.
+    const usageReply = /^HTTP_4(?!08|13|29)\d\d$/.test(err?.code ?? '')
+    if (!isNetworkError(err) && (quiet || (!usageReply && (err?.constructor !== Error || err?.code)))) recordFailure(command, 'crash', err)
     process.exit(1)
   }
 }

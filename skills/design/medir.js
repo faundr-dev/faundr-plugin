@@ -42,6 +42,9 @@
       // Texto só para leitor de tela (sr-only: caixa de 1 px recortada) é escondido de propósito.
       const box = el.getBoundingClientRect()
       if (box.width <= 1 && box.height <= 1) return false
+      // Menu lateral recolhido (só ícones): os rótulos ficam escondidos de propósito pelo overflow da coluna estreita.
+      const rail = el.closest('aside, nav')
+      if (rail && rail.getBoundingClientRect().width < 96) return false
       const s = getComputedStyle(el)
       if (!/hidden|clip/.test(s.overflowX + s.overflowY) || s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none') return false
       return el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2

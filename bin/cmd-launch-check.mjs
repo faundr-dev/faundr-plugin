@@ -114,7 +114,7 @@ export async function privacyCommand(args) {
     signal: AbortSignal.timeout(30_000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   if (!args.includes('--quiet')) console.log('\nOn the dashboard: Launch → LGPD. For drafts of the policy, terms and cookie notice: /faundr:privacy')
 }
 
@@ -137,7 +137,7 @@ export async function launchCheck(args) {
       signal: AbortSignal.timeout(30_000),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(data.error ?? `API error (${res.status})`)
+    if (!res.ok) throw Object.assign(new Error(data.error ?? `API error (${res.status})`), { code: `HTTP_${res.status}` })
   }
   printLaunchVerdict(launchVerdict(items), code.length > 0)
   if (send) console.log('\nThe full checklist (with errors, Project stack and backup) is on the dashboard: Launch → Ready to launch?')

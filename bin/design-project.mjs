@@ -1,5 +1,6 @@
 // Leitura do projeto para as regras de design: arquivos de tela, tags, classes, blocos de CSS,
 // cores e contraste, ignorar por comentário e o coletor de achados (parte de design-rules.mjs).
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { allDeps, faundrIgnore, ignoredBy, isClaudePlugin } from './parts.mjs'
@@ -7,11 +8,39 @@ import { allDeps, faundrIgnore, ignoredBy, isClaudePlugin } from './parts.mjs'
 const SKIP = /(^|\/)(node_modules|\.git|\.faundr|dist|build|out|coverage|\.claude|\.remember|\.wrangler|\.next|\.nuxt|\.svelte-kit|\.tanstack|\.vercel|\.output)(\/|$)/
 const NOT_APP = /(^|\/)(__tests__|__mocks__|fixtures?|mocks?|stories|test|tests|e2e)(\/|$)|\.(test|spec|stories)\.|\.gen\./
 const EMAIL_TEMPLATES = /(^|\/)supabase\/templates\//
+// Fora das telas do app: mockups e referências, cópias de backup, saída gerada (pasta "-out") e a página que só gera
+// a imagem de compartilhamento. Eram metade dos alarmes falsos de design arquivados (emoji, 100vh, cor fixa, foco).
+export const OUTSIDE_APP = /(^|\/)(docs\/design|mockups?|wireframes?|references?|referencias?|backups?|backup[_-][\w-]*|[\w-]+-out)(\/|$)|(^|\/)og-image\.html$/i
+
+/** Arquivos que o git conhece (versionados e novos, sem os do .gitignore); null quando não é repositório git. */
+export function gitFiles(root) {
+  const r = spawnSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 })
+  if (r.error || r.status !== 0) return null
+  return [...new Set(r.stdout.split('\0').filter(Boolean))]
+}
+
+// Algum diretório acima do arquivo (dentro da raiz) é um plugin do Claude Code? Uma consulta por pasta.
+const pluginDirs = new Map()
+export function inClaudePlugin(root, rel) {
+  const dirs = rel.split('/').slice(0, -1)
+  for (let i = 1; i <= dirs.length; i++) {
+    const abs = path.join(root, ...dirs.slice(0, i))
+    if (!pluginDirs.has(abs)) pluginDirs.set(abs, isClaudePlugin(abs))
+    if (pluginDirs.get(abs)) return true
+  }
+  return false
+}
 
 // ---------- leitura do projeto ----------
 
 function walk(root) {
   const ignored = faundrIgnore(root)
+  // Com git: a lista dele (respeita o .gitignore: backups e dados fora do git não viram achado); sem git, a varredura.
+  const listed = gitFiles(root)
+  if (listed)
+    return listed.filter(
+      (rel) => !SKIP.test(rel) && !OUTSIDE_APP.test(rel) && !ignoredBy(ignored, rel) && !inClaudePlugin(root, rel) && fs.existsSync(path.join(root, rel)),
+    )
   const out = []
   const visit = (dir, depth) => {
     if (depth > 10) return
@@ -25,7 +54,7 @@ function walk(root) {
     for (const e of entries) {
       const abs = path.join(dir, e.name)
       const rel = path.relative(root, abs).split(path.sep).join('/')
-      if (SKIP.test(rel) || ignoredBy(ignored, rel) || (e.isDirectory() && isClaudePlugin(abs))) continue
+      if (SKIP.test(rel) || OUTSIDE_APP.test(rel) || ignoredBy(ignored, rel) || (e.isDirectory() && isClaudePlugin(abs))) continue
       if (e.isDirectory()) visit(abs, depth + 1)
       else out.push(rel)
     }
